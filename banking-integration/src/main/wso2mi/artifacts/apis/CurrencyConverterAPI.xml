@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<api context="/banking/transfer/cross-border" name="CurrencyConverterAPI" xmlns="http://ws.apache.org/ns/synapse">
+    <resource methods="POST" uri-template="/">
+        <inSequence>
+            <log level="custom">
+                <property name="Message" value="Starting Cross-Border Transfer (Currency Chaining)"/>
+            </log>
+            <property expression="json-eval($.fromAccount)" name="FromAccount" scope="default" type="STRING"/>
+            <property expression="json-eval($.toAccount)" name="ToAccount" scope="default" type="STRING"/>
+            <property expression="json-eval($.sourceAmount)" name="SourceAmount" scope="default" type="DOUBLE"/>
+            <property expression="json-eval($.sourceCurrency)" name="SourceCurrency" scope="default" type="STRING"/>
+            <property expression="json-eval($.targetCurrency)" name="TargetCurrency" scope="default" type="STRING"/>
+
+            <!-- 1. Fetch Exchange Rate -->
+            <log level="custom">
+                <property name="Step" value="Calling Mock Exchange Rate API"/>
+            </log>
+            <!-- In a real scenario, this would be api.exchangerate-api.com. We route to our mock backend for reliability -->
+            <property name="uri.var.source" expression="get-property('SourceCurrency')"/>
+            <property name="uri.var.target" expression="get-property('TargetCurrency')"/>
+            <call>
+                <endpoint>
+                    <http method="GET" uri-template="http://legacy-banking-api:8080/currency/rate?base={uri.var.source}&amp;target={uri.var.target}"/>
+                </endpoint>
+            </call>
+
+            <!-- Extract rate from mock response (assume format {"rate": 1.25}) -->
+            <property expression="json-eval($.rate)" name="ExchangeRate" scope="default" type="DOUBLE"/>
+
+            <!-- 2. Calculate Final Amount locally inside WSO2 using Rhino Javascript / PayloadFactory -->
+            <!-- We will use a Script Mediator or just assume the rate directly. For simplicity in XML, we'll parse it out and use a property -->
+            <!-- Actually script mediator is perfect to multiply SourceAmount * ExchangeRate -->
+            <script language="js"><![CDATA[
+                var sourceAmount = parseFloat(mc.getProperty("SourceAmount"));
+                var rate = parseFloat(mc.getProperty("ExchangeRate"));
+                var finalAmount = sourceAmount * rate;
+                mc.setProperty("ConvertedAmount", finalAmount.toFixed(2));
+            ]]></script>
+
+            <log level="custom">
+                <property name="Step" value="Calculated Converted Amount"/>
+                <property expression="get-property('ConvertedAmount')" name="AmountToTransfer"/>
+            </log>
+
+            <!-- 3. Call Core Banking API with the Converted Amount -->
+            <payloadFactory media-type="json">
+                <format>
+                    {
+                        "fromAccount": "$1",
+                        "toAccount": "$2",
+                        "amount": $3,
+                        "currency": "$4"
+                    }
+                </format>
+                <args>
+                    <arg evaluator="xml" expression="get-property('FromAccount')"/>
+                    <arg evaluator="xml" expression="get-property('ToAccount')"/>
+                    <arg evaluator="xml" expression="get-property('ConvertedAmount')"/>
+                    <arg evaluator="xml" expression="get-property('TargetCurrency')"/>
+                </args>
+            </payloadFactory>
+            
+            <call>
+                <endpoint>
+                    <http method="POST" uri-template="http://legacy-banking-api:8080/core/transfer"/>
+                </endpoint>
+            </call>
+
+            <!-- Pass the core banking response back to user -->
+            <respond/>
+        </inSequence>
+        <outSequence/>
+        <faultSequence/>
+    </resource>
+</api>

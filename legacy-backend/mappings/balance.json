@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/legacy/balance"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/xml"
+    },
+    "body": "<AccountBalance><Account>12345</Account><Balance>5000.00</Balance><Currency>LKR</Currency></AccountBalance>"
+  }
+}

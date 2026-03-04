@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<api context="/banking/swift/message" name="SwiftTransformationAPI" xmlns="http://ws.apache.org/ns/synapse">
+    <resource methods="POST" uri-template="/">
+        <inSequence>
+            <log level="custom">
+                <property name="Message" value="Received API Request for SWIFT Generation"/>
+            </log>
+            
+            <property expression="json-eval($.sender)" name="SenderAccount" scope="default" type="STRING"/>
+            <property expression="json-eval($.receiver)" name="ReceiverAccount" scope="default" type="STRING"/>
+            <property expression="json-eval($.amount)" name="Amount" scope="default" type="STRING"/>
+            
+            <!-- Invoke Java Class to handle the complex text generation -->
+            <class name="com.example.mediator.SwiftMessageBuilderMediator"/>
+            
+            <!-- We could theoretically route this raw text to a TCP endpoint here, 
+                 but for the demo we'll just return it in a JSON wrapper to prove it worked -->
+            
+            <payloadFactory media-type="json">
+                <format>
+                    {
+                        "status": "SWIFT Generating Complete",
+                        "rawMessage": "$1"
+                    }
+                </format>
+                <args>
+                    <arg evaluator="xml" expression="get-property('SwiftRawText')"/>
+                </args>
+            </payloadFactory>
+            <property name="messageType" scope="axis2" type="STRING" value="application/json"/>
+            <respond/>
+        </inSequence>
+        <outSequence/>
+        <faultSequence/>
+    </resource>
+</api>

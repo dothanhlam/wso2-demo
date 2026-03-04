@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: wso2-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-wso2carbon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wso2carbon}
+    volumes:
+      - ./postgres/init-db:/docker-entrypoint-initdb.d
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - wso2-net
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  wso2am:
+    image: wso2/wso2am:4.3.0
+    container_name: wso2-apim
+    ports:
+      - "8280:8280"
+      - "8243:8243"
+      - "9443:9443"
+    environment:
+      - NODE_IP=127.0.0.1
+    volumes:
+      - ./apim/conf/deployment.toml:/home/wso2carbon/wso2-config-volume/conf/deployment.toml
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - wso2-net
+
+  wso2mi:
+    image: wso2/wso2mi:4.3.0
+    container_name: wso2-mi
+    ports:
+      - "8290:8290"
+      - "8253:8253"
+      - "9164:9164"
+    volumes:
+      - ./mi/conf/deployment.toml:/home/wso2carbon/wso2mi/conf/deployment.toml
+      - ./banking-integration/target/carbonapps:/home/wso2carbon/wso2mi/repository/deployment/server/carbonapps
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - wso2-net
+
+  legacy-backend:
+    build:
+      context: ./legacy-backend-spring
+      dockerfile: Dockerfile
+    container_name: legacy-banking-api
+    ports:
+      - "8080:8080"
+    networks:
+      - wso2-net
+
+networks:
+  wso2-net:
+    driver: bridge
+
+volumes:
+  postgres-data:

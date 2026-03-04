@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<endpoint name="LegacyBackendEndpoint" xmlns="http://ws.apache.org/ns/synapse">
+    <http method="POST" uri-template="http://legacy-banking-api:8080/legacy/balance"/>
+</endpoint>

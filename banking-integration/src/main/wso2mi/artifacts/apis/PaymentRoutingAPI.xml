@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<api context="/banking/payment/route" name="PaymentRoutingAPI" xmlns="http://ws.apache.org/ns/synapse">
+    <resource methods="POST" uri-template="/">
+        <inSequence>
+            <log level="custom">
+                <property name="Message" value="Received Payment Routing Request"/>
+            </log>
+            <property expression="json-eval($.paymentType)" name="PaymentType" scope="default" type="STRING"/>
+            
+            <switch source="get-property('PaymentType')">
+                <case regex="INTERNATIONAL">
+                    <log level="custom">
+                        <property name="Route" value="Routing to SWIFT Gateway"/>
+                    </log>
+                    <call>
+                        <endpoint key="SwiftMockEndpoint"/>
+                    </call>
+                </case>
+                <case regex="DOMESTIC">
+                    <log level="custom">
+                        <property name="Route" value="Routing to Local ACH Gateway"/>
+                    </log>
+                    <call>
+                        <endpoint key="LocalACHMockEndpoint"/>
+                    </call>
+                </case>
+                <default>
+                    <log level="custom">
+                        <property name="Route" value="Unknown Payment Type"/>
+                    </log>
+                    <payloadFactory media-type="json">
+                        <format>
+                            {
+                                "status": "error",
+                                "message": "Invalid paymentType. Must be DOMESTIC or INTERNATIONAL"
+                            }
+                        </format>
+                        <args/>
+                    </payloadFactory>
+                    <property name="HTTP_SC" scope="axis2" type="STRING" value="400"/>
+                    <respond/>
+                </default>
+            </switch>
+
+            <!-- Format the response from either endpoint -->
+            <payloadFactory media-type="json">
+                <format>
+                    {
+                        "status": "success",
+                        "routeTaken": "$1",
+                        "message": "Payment placed securely."
+                    }
+                </format>
+                <args>
+                    <arg evaluator="xml" expression="get-property('PaymentType')"/>
+                </args>
+            </payloadFactory>
+            <property name="messageType" scope="axis2" type="STRING" value="application/json"/>
+            <respond/>
+        </inSequence>
+        <outSequence/>
+        <faultSequence/>
+    </resource>
+</api>

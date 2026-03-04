@@ -1,0 +1,23 @@
+[server]
+hostname = "localhost"
+
+[database.shared_db]
+type = "postgresql"
+url = "jdbc:postgresql://postgres:5432/WSO2REG_DB"
+username = "wso2carbon"
+password = "wso2carbon"
+
+[database.apim_db]
+type = "postgresql"
+url = "jdbc:postgresql://postgres:5432/WSO2AM_DB"
+username = "wso2carbon"
+password = "wso2carbon"
+
+[database.user_db]
+type = "postgresql"
+url = "jdbc:postgresql://postgres:5432/WSO2UM_DB"
+username = "wso2carbon"
+password = "wso2carbon"
+
+[apim.sync_runtime_artifacts.gateway.jms]
+url = "tcp://localhost:5672"

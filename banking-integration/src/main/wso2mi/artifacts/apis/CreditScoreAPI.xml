@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<api context="/banking/credit-score" name="CreditScoreAPI" xmlns="http://ws.apache.org/ns/synapse">
+    <resource methods="POST" uri-template="/" faultSequence="CreditRatingErrorSequence">
+        <inSequence>
+            <log level="custom">
+                <property name="Message" value="Received Credit Score Request"/>
+            </log>
+            
+            <!-- Extract JSON properties -->
+            <property expression="json-eval($.userId)" name="UserId" scope="default" type="STRING"/>
+            <property expression="json-eval($.income)" name="Income" scope="default" type="DOUBLE"/>
+            <property expression="json-eval($.employmentStatus)" name="EmploymentStatus" scope="default" type="STRING"/>
+            
+            <!-- Declarative XML Validation -->
+            <filter regex="^0$|^-[0-9]+" source="get-property('Income')">
+                <then>
+                    <!-- If income is 0 or negative, reject immediately without Java -->
+                    <log level="custom">
+                        <property name="Validation" value="Invalid Income Detected. Rejecting."/>
+                    </log>
+                    <payloadFactory media-type="json">
+                        <format>
+                            {
+                                "status": "rejected",
+                                "reason": "Income must be greater than zero."
+                            }
+                        </format>
+                        <args/>
+                    </payloadFactory>
+                    <property name="HTTP_SC" scope="axis2" type="STRING" value="400"/>
+                    <respond/>
+                </then>
+                <else>
+                    <!-- Proceed to Custom Java Logic -->
+                    <log level="custom">
+                        <property name="Validation" value="Passed basic XML validation. Routing to Java logic."/>
+                    </log>
+                    <class name="com.example.mediator.CreditRiskAnalyzerMediator"/>
+                    
+                    <!-- Consume properties injected by Java -->
+                    <payloadFactory media-type="json">
+                        <format>
+                            {
+                                "userId": "$1",
+                                "calculatedScore": $2,
+                                "riskLevel": "$3",
+                                "decision": "$4"
+                            }
+                        </format>
+                        <args>
+                            <arg evaluator="xml" expression="get-property('UserId')"/>
+                            <arg evaluator="xml" expression="get-property('risk.calculatedScore')"/>
+                            <arg evaluator="xml" expression="get-property('risk.level')"/>
+                            <arg evaluator="xml" expression="get-property('risk.decision')"/>
+                        </args>
+                    </payloadFactory>
+                    <respond/>
+                </else>
+            </filter>
+        </inSequence>
+        <outSequence/>
+    </resource>
+</api>

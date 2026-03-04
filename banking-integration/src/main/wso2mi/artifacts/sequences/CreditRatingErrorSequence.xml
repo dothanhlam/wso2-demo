@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sequence name="CreditRatingErrorSequence" trace="disable" xmlns="http://ws.apache.org/ns/synapse">
+    <log level="custom">
+        <property name="ErrorSource" value="CreditScoreAPI"/>
+        <property expression="get-property('ERROR_MESSAGE')" name="ErrorCode"/>
+        <property expression="get-property('ERROR_DETAIL')" name="ErrorDetail"/>
+    </log>
+    <payloadFactory media-type="json">
+        <format>
+            {
+                "status": "error",
+                "message": "Error processing credit score application.",
+                "details": "$1"
+            }
+        </format>
+        <args>
+            <arg evaluator="xml" expression="get-property('ERROR_MESSAGE')"/>
+        </args>
+    </payloadFactory>
+    <property name="messageType" scope="axis2" type="STRING" value="application/json"/>
+    <property name="HTTP_SC" scope="axis2" type="STRING" value="500"/>
+    <respond/>
+</sequence>

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<api context="/banking/customer" name="Customer360API" xmlns="http://ws.apache.org/ns/synapse">
+    <resource methods="GET" uri-template="/{customerId}/360">
+        <inSequence>
+            <log level="custom">
+                <property name="Message" value="Starting Parallel Data Aggregation for Customer 360"/>
+                <property expression="get-property('uri.var.customerId')" name="CustomerID"/>
+            </log>
+
+            <!-- Store the original message to clone -->
+            <enrich>
+                <source clone="true" type="body"/>
+                <target property="ORIGINAL_PAYLOAD" type="property"/>
+            </enrich>
+
+            <clone id="Customer360Clone">
+                <target>
+                    <sequence>
+                        <call>
+                            <endpoint>
+                                <http method="GET" uri-template="http://legacy-banking-api:8080/api/accounts/{uri.var.customerId}"/>
+                            </endpoint>
+                        </call>
+                    </sequence>
+                </target>
+                <target>
+                    <sequence>
+                        <call>
+                            <endpoint>
+                                <http method="GET" uri-template="http://legacy-banking-api:8080/api/loans/{uri.var.customerId}"/>
+                            </endpoint>
+                        </call>
+                    </sequence>
+                </target>
+                <target>
+                    <sequence>
+                        <call>
+                            <endpoint>
+                                <http method="GET" uri-template="http://legacy-banking-api:8080/api/credit/{uri.var.customerId}"/>
+                            </endpoint>
+                        </call>
+                    </sequence>
+                </target>
+            </clone>
+        </inSequence>
+        
+        <outSequence>
+            <aggregate id="Customer360Clone">
+                <completeCondition>
+                    <messageCount max="-1" min="-1"/>
+                </completeCondition>
+                <onComplete enclosingElementProperty="ROOT_ELEMENT" expression="$body/*[1]">
+                    <log level="custom">
+                        <property name="Aggregation" value="All Parallel Calls Completed"/>
+                    </log>
+                    <!-- Create a nice single JSON array/object out of the multiple bodies -->
+                    <payloadFactory media-type="json">
+                        <format>
+                            {
+                                "customerAggregation": {
+                                    "status": "SUCCESS",
+                                    "data": $1
+                                }
+                            }
+                        </format>
+                        <args>
+                            <arg evaluator="xml" expression="$body"/>
+                        </args>
+                    </payloadFactory>
+                    <property name="messageType" scope="axis2" type="STRING" value="application/json"/>
+                    <respond/>
+                </onComplete>
+            </aggregate>
+        </outSequence>
+        <faultSequence/>
+    </resource>
+</api>

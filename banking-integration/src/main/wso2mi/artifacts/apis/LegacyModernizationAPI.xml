@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<api context="/banking/legacy/transfer" name="LegacyModernizationAPI" xmlns="http://ws.apache.org/ns/synapse">
+    <resource methods="POST" uri-template="/">
+        <inSequence>
+            <log level="custom">
+                <property name="Message" value="Received Modern JSON Transfer Request"/>
+                <property expression="json-eval($.fromAccount)" name="FromAccount"/>
+                <property expression="json-eval($.toAccount)" name="ToAccount"/>
+                <property expression="json-eval($.amount)" name="Amount"/>
+            </log>
+            
+            <!-- Transform JSON to SOAP 1.1 Envelope -->
+            <payloadFactory media-type="xml">
+                <format>
+                    <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:core="http://legacy.banking.com/core">
+                        <soapenv:Header/>
+                        <soapenv:Body>
+                            <core:FundsTransferRequest>
+                                <core:SourceAccount>$1</core:SourceAccount>
+                                <core:DestinationAccount>$2</core:DestinationAccount>
+                                <core:TransferAmount>$3</core:TransferAmount>
+                            </core:FundsTransferRequest>
+                        </soapenv:Body>
+                    </soapenv:Envelope>
+                </format>
+                <args>
+                    <arg evaluator="xml" expression="get-property('FromAccount')"/>
+                    <arg evaluator="xml" expression="get-property('ToAccount')"/>
+                    <arg evaluator="xml" expression="get-property('Amount')"/>
+                </args>
+            </payloadFactory>
+
+            <!-- Set correct HTTP headers for SOAP -->
+            <property name="messageType" scope="axis2" type="STRING" value="text/xml"/>
+            <property name="SOAPAction" scope="transport" type="STRING" value="urn:transferFunds"/>
+
+            <call>
+                <endpoint key="CoreBankingSoapEndpoint"/>
+            </call>
+
+            <!-- Transform SOAP Response back to JSON -->
+            <!-- Assuming external service responds with:
+                 <soapenv:Envelope ...><soapenv:Body><core:FundsTransferResponse><core:Status>SUCCESS</...><core:TransactionId>12345</...></...></soapenv:Body></soapenv:Envelope>
+            -->
+            <payloadFactory media-type="json">
+                <format>
+                    {
+                        "status": "$1",
+                        "transactionReference": "$2",
+                        "message": "Processed via Legacy SOAP Backend"
+                    }
+                </format>
+                <args>
+                    <arg evaluator="xml" expression="//core:FundsTransferResponse/core:Status/text()" xmlns:core="http://legacy.banking.com/core" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"/>
+                    <arg evaluator="xml" expression="//core:FundsTransferResponse/core:TransactionId/text()" xmlns:core="http://legacy.banking.com/core" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"/>
+                </args>
+            </payloadFactory>
+            <property name="messageType" scope="axis2" type="STRING" value="application/json"/>
+            <respond/>
+        </inSequence>
+        <outSequence/>
+        <faultSequence/>
+    </resource>
+</api>

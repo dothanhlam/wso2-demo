@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<api context="/banking/transfer/aml-check" name="AMLFraudCheckAPI" xmlns="http://ws.apache.org/ns/synapse">
+    <resource methods="POST" uri-template="/" faultSequence="CreditRatingErrorSequence">
+        <inSequence>
+            <log level="custom">
+                <property name="Message" value="Intercepting Transfer for AML/Fraud Check"/>
+            </log>
+            
+            <!-- Extract required fields for Fraud Detection -->
+            <property expression="json-eval($.userId)" name="UserId" scope="default" type="STRING"/>
+            <property expression="json-eval($.amount)" name="Amount" scope="default" type="DOUBLE"/>
+
+            <!-- Invoke Custom Java AML Hook -->
+            <class name="com.example.mediator.FraudDetectionMediator"/>
+            
+            <!-- Read parameters injected by Java -->
+            <property expression="get-property('aml.isFraudulent')" name="IsFraudulent" scope="default" type="STRING"/>
+            
+            <filter regex="true" source="get-property('IsFraudulent')">
+                <then>
+                    <log level="custom">
+                        <property name="Alert" value="Fraud Detected! Blocking Transaction."/>
+                    </log>
+                    <payloadFactory media-type="json">
+                        <format>
+                            {
+                                "status": "BLOCKED",
+                                "code": "AML_FAIL_001",
+                                "reason": "$1",
+                                "riskScore": $2
+                            }
+                        </format>
+                        <args>
+                            <arg evaluator="xml" expression="get-property('aml.reason')"/>
+                            <arg evaluator="xml" expression="get-property('aml.riskScore')"/>
+                        </args>
+                    </payloadFactory>
+                    <property name="HTTP_SC" scope="axis2" type="STRING" value="403"/>
+                    <respond/>
+                </then>
+                <else>
+                    <log level="custom">
+                        <property name="Alert" value="Fraud Check Passed. Proceeding to Transfer."/>
+                    </log>
+                    
+                    <!-- Here we could <call> the Core Banking Endpoint, but we'll just mock success for the demo -->
+                    <payloadFactory media-type="json">
+                        <format>
+                            {
+                                "status": "APPROVED",
+                                "message": "Transaction cleared by AML policies and processed successfully",
+                                "riskScore": $1
+                            }
+                        </format>
+                        <args>
+                            <arg evaluator="xml" expression="get-property('aml.riskScore')"/>
+                        </args>
+                    </payloadFactory>
+                    <property name="messageType" scope="axis2" type="STRING" value="application/json"/>
+                    <respond/>
+                </else>
+            </filter>
+        </inSequence>
+        <outSequence/>
+    </resource>
+</api>
